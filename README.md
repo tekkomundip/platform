@@ -1,0 +1,34 @@
+# platform
+
+Delivery platform for practicum team projects in the LABSE lab (ADR 0014 in `tekkomundip/iac`).
+
+A team pushes to its own repo. GitHub Actions builds an image. Argo CD deploys it to
+`https://<env>.labse.ce.undip.ac.id/<name>/` on dev, stg and prod. Promotion to stg and prod is a reviewed pull request.
+
+## What lives here
+- `projects/<name>.yaml`: the registry. One file per team project. Onboarding a team = a PR that adds a file.
+- `charts/app/`: the Helm chart every project is deployed with. Teams only provide values (`deploy/*.yaml` in their repo).
+- `argocd/`: the Argo CD `AppProject` and `ApplicationSet` that turn the registry into one Argo CD application per project per environment.
+- `scripts/validate.py`: registry checks, run by CI on every PR.
+
+## Registry entry
+```yaml
+name: hello            # URL path and identity. a-z0-9-, 3-30 chars, starts with a letter. Immutable.
+year: 2026             # academic year the project starts. Internal names only, not in the URL.
+repo: tekkomundip/2026-hello
+team: lab-sample       # free text: team or class group
+```
+Derived, never typed by hand:
+- URL: `https://<env>.labse.ce.undip.ac.id/hello/`
+- Kubernetes namespace: `p2026-hello`
+- PostgreSQL database and role: `p2026_hello`
+- Image: `ghcr.io/tekkomundip/2026-hello:<git sha>`
+
+To archive a project, move its file to `projects/archived/`. Argo CD removes the apps; the database is kept.
+
+## Onboarding a team
+1. The team creates its repo from the template `tekkomundip/2026-hello` (or GitHub Classroom with that template). Repo name: `<year>-<name>`.
+2. A lecturer or TA opens a PR here adding `projects/<name>.yaml`. CI validates it. Merge.
+3. The lab operator runs `ansible-playbook -i inventories/<env> playbooks/platform.yml` in `tekkomundip/iac` for dev, stg, prod.
+   It creates the namespace, the database and the `database` secret.
+4. Argo CD picks up the new file within a few minutes. The first push to `main` in the team repo goes live on dev.

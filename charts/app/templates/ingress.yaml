@@ -1,0 +1,27 @@
+# Path routing on the shared host <env>.labse.ce.undip.ac.id (TLS ends at the edge proxy on ops).
+# Exact /<name> and Prefix /<name>/ so that /<name>x never matches. The app redirects /<name> to /<name>/.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.platform.name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: {{ include "app.basePath" . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Values.platform.name }}
+                port:
+                  name: http
+          - path: {{ include "app.basePath" . }}/
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Values.platform.name }}
+                port:
+                  name: http

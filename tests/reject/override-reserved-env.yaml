@@ -1,0 +1,2 @@
+env:
+  - {name: BASE_PATH, value: /other}

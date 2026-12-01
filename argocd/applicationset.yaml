@@ -1,0 +1,59 @@
+# One Argo CD application per registered project per environment (ADR 0014).
+# Chart and platform values come from this repo; image tag and app settings from the team repo's deploy/ folder.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-projects
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/tekkomundip/platform.git
+              revision: main
+              files:
+                - path: projects/*.yaml
+          - list:
+              elements:
+                - env: dev
+                - env: stg
+                - env: prod
+  template:
+    metadata:
+      name: "{{ .name }}-{{ .env }}"
+      labels:
+        labse.ce.undip.ac.id/project: "{{ .name }}"
+        labse.ce.undip.ac.id/env: "{{ .env }}"
+    spec:
+      project: teams
+      sources:
+        - repoURL: https://github.com/tekkomundip/platform.git
+          targetRevision: main
+          path: charts/app
+          helm:
+            releaseName: "{{ .name }}"
+            valueFiles:
+              - $values/deploy/values.yaml
+              - $values/deploy/{{ .env }}.yaml
+            # Parameters win over the team's value files: the path and identity are not the team's to choose.
+            parameters:
+              - {name: platform.name, value: "{{ .name }}"}
+              - {name: platform.year, value: "{{ .year }}"}
+              - {name: platform.env, value: "{{ .env }}"}
+              - {name: platform.repo, value: "{{ .repo }}"}
+        - repoURL: "https://github.com/{{ .repo }}.git"
+          targetRevision: main
+          ref: values
+      destination:
+        name: "{{ .env }}"
+        namespace: "p{{ .year }}-{{ .name }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 5
+          backoff: {duration: 30s, factor: 2, maxDuration: 5m}

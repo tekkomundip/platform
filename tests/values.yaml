@@ -1,0 +1,2 @@
+platform: {name: hello, year: 2026, env: dev, repo: tekkomundip/2026-hello}
+image: {tag: 0123456789abcdef0123456789abcdef01234567}

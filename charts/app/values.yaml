@@ -1,0 +1,27 @@
+# Set by the platform (Argo CD ApplicationSet parameters, from projects/<name>.yaml). Teams cannot override these.
+platform:
+  name: ""
+  year: 0
+  env: ""
+  repo: ""
+
+# ---- Team-editable (deploy/values.yaml, deploy/<env>.yaml in the team repo) ----
+image:
+  # Git commit sha of the image to run. dev is updated by CI; stg and prod by promotion PRs.
+  tag: ""
+# Port the app listens on. The platform also passes it as $PORT.
+port: 8080
+# Health endpoint relative to the base path. Must return 200 and JSON with "version".
+healthPath: /healthz
+replicas: 1
+# Inject DATABASE_URL and PG* variables from the platform-managed secret.
+database: true
+# Extra plain environment variables. No secrets here: the repo is public.
+env: []
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi

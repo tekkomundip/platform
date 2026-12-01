@@ -1,0 +1,5 @@
+apiVersion: v2
+name: app
+description: LABSE platform chart for team projects (ADR 0014). Teams set values, never templates.
+type: application
+version: 1.0.0

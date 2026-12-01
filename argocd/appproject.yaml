@@ -1,0 +1,22 @@
+# Guard rails for every team application (ADR 0014).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: teams
+  namespace: argocd
+spec:
+  description: Practicum team projects
+  sourceRepos:
+    - https://github.com/tekkomundip/platform.git
+    - https://github.com/tekkomundip/*
+  destinations:
+    - {name: dev, namespace: "p*"}
+    - {name: stg, namespace: "p*"}
+    - {name: prod, namespace: "p*"}
+  # Namespaces, databases and secrets are created by the lab (Ansible), never by a team app.
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: networking.k8s.io, kind: NetworkPolicy}

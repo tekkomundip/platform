@@ -1,0 +1,38 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install pyyaml
+      - name: Validate project registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/validate.py
+      - uses: azure/setup-helm@v5
+        with: {version: v4.3.2}
+      - name: Lint and render the chart
+        run: |
+          helm lint charts/app -f tests/values.yaml
+          helm template t charts/app -f tests/values.yaml > /tmp/rendered.yaml
+          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary /tmp/rendered.yaml
+      - name: The chart must reject values a team is not allowed to set
+        run: |
+          set +e
+          for bad in tests/reject/*.yaml; do
+            if helm template t charts/app -f tests/values.yaml -f "$bad" >/dev/null 2>&1; then
+              echo "::error::$bad was accepted"; fail=1
+            else
+              echo "rejected as expected: $bad"
+            fi
+          done
+          exit ${fail:-0}
