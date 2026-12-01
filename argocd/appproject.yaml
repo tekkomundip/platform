@@ -4,6 +4,9 @@ kind: AppProject
 metadata:
   name: teams
   namespace: argocd
+  annotations:
+    # Before the ApplicationSet (wave 0): it fails to generate apps while the project is missing.
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Practicum team projects
   sourceRepos:
