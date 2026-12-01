@@ -8,6 +8,12 @@ metadata:
   name: {{ .Values.platform.name }}
   labels:
     {{- include "app.labels" . | nindent 4 }}
+  {{- if eq (include "app.basePath" .) "" }}
+  annotations:
+    # Traefik ranks routers by rule length, and PathPrefix(`/`) is longer than Path(`/abc`), so without this the
+    # landing page would catch /<name> (no slash) before the team's redirect to /<name>/. Lowest priority wins last.
+    traefik.ingress.kubernetes.io/router.priority: "1"
+  {{- end }}
 spec:
   ingressClassName: traefik
   rules:
