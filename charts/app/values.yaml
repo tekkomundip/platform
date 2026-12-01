@@ -4,6 +4,8 @@ platform:
   year: 0
   env: ""
   repo: ""
+  # URL prefix: "/<name>" for team projects, "/" for the lab's landing page. Empty = "/<name>".
+  path: ""
 
 # ---- Team-editable (deploy/values.yaml, deploy/<env>.yaml in the team repo) ----
 image:

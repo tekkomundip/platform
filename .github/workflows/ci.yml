@@ -25,6 +25,19 @@ jobs:
           helm template t charts/app -f tests/values.yaml > /tmp/rendered.yaml
           curl -sL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           ./kubeconform -strict -summary /tmp/rendered.yaml
+      - name: The lab landing page renders at /
+        run: |
+          helm template t charts/app -f tests/values.yaml -f tests/values-root.yaml > /tmp/root.yaml
+          ./kubeconform -strict -summary /tmp/root.yaml
+          grep -A1 -- '- path: /$' /tmp/root.yaml | grep -q 'pathType: Prefix'
+      - name: Lab sites render with their values
+        run: |
+          for d in sites/*/; do
+            for env in dev stg prod; do
+              helm template t charts/app -f "$d/values.yaml" -f "$d/$env.yaml" \
+                --set platform.name="$(basename "$d")",platform.year=0,platform.env=$env,platform.repo=tekkomundip/www,platform.path=/ >/dev/null
+            done
+          done
       - name: An environment with no tag yet renders nothing
         run: |
           out=$(helm template t charts/app -f tests/values.yaml -f tests/values-undeployed.yaml)

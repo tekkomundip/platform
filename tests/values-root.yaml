@@ -1,0 +1,7 @@
+platform:
+  name: www
+  year: 0
+  env: dev
+  repo: tekkomundip/www
+  path: /
+database: false
