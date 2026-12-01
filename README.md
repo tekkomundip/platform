@@ -26,6 +26,11 @@ Derived, never typed by hand:
 
 To archive a project, move its file to `projects/archived/`. Argo CD removes the apps; the database is kept.
 
+## Where Argo CD reads each environment
+- dev: branch `env/dev` of the team repo. CI force-pushes it on every merge to `main` (main + one commit setting the new tag),
+  so `main` can be fully protected and the CI bot never needs to bypass review.
+- stg, prod: branch `main`. `deploy/stg.yaml` and `deploy/prod.yaml` change only through promotion or rollback PRs.
+
 ## Onboarding a team
 1. The team creates its repo from the template `tekkomundip/2026-hello` (or GitHub Classroom with that template). Repo name: `<year>-<name>`.
 2. A lecturer or TA opens a PR here adding `projects/<name>.yaml`. CI validates it. Merge.

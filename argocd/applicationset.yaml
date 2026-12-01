@@ -44,8 +44,10 @@ spec:
               - {name: platform.year, value: "{{ .year }}"}
               - {name: platform.env, value: "{{ .env }}"}
               - {name: platform.repo, value: "{{ .repo }}"}
+        # dev follows branch env/dev (main + the tag CI just built, pushed by the CI bot);
+        # stg and prod follow main, where they change only through reviewed promotion PRs.
         - repoURL: "https://github.com/{{ .repo }}.git"
-          targetRevision: main
+          targetRevision: '{{ if eq .env "dev" }}env/dev{{ else }}main{{ end }}'
           ref: values
       destination:
         name: "{{ .env }}"
