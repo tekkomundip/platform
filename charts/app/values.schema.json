@@ -43,6 +43,11 @@
         "repo": {
           "type": "string",
           "pattern": "^tekkomundip/[a-z0-9-]+$"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(/([a-z][a-z0-9-]{2,29})?)?$",
+          "description": "URL prefix. Set by the platform (ApplicationSet parameter), never by a team."
         }
       }
     },

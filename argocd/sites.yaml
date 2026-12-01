@@ -1,0 +1,56 @@
+# The lab's own sites (ADR 0015), e.g. the landing page at "/". Same chart and guard rails as team projects,
+# but values live in this repo (sites/<name>/), so changing them needs a PR here, not in a team repo.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: lab-sites
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - {name: www, path: /, repo: tekkomundip/www}
+          - list:
+              elements:
+                - env: dev
+                - env: stg
+                - env: prod
+  template:
+    metadata:
+      name: "site-{{ .name }}-{{ .env }}"
+      labels:
+        labse.ce.undip.ac.id/site: "{{ .name }}"
+        labse.ce.undip.ac.id/env: "{{ .env }}"
+    spec:
+      project: lab
+      source:
+        repoURL: https://github.com/tekkomundip/platform.git
+        targetRevision: main
+        path: charts/app
+        helm:
+          releaseName: "{{ .name }}"
+          valueFiles:
+            - ../../sites/{{ .name }}/values.yaml
+            - ../../sites/{{ .name }}/{{ .env }}.yaml
+          parameters:
+            - {name: platform.name, value: "{{ .name }}"}
+            - {name: platform.year, value: "0"}
+            - {name: platform.env, value: "{{ .env }}"}
+            - {name: platform.repo, value: "{{ .repo }}"}
+            - {name: platform.path, value: "{{ .path }}"}
+      destination:
+        name: "{{ .env }}"
+        namespace: "lab-{{ .name }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        retry:
+          limit: 5
+          backoff: {duration: 30s, factor: 2, maxDuration: 5m}

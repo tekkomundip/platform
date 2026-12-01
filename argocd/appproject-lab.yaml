@@ -1,0 +1,23 @@
+# The lab's own sites (ADR 0015). Separate from `teams`: only lab-* namespaces, values only from this repo.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: lab
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Lab-owned sites (landing page)
+  sourceRepos:
+    - https://github.com/tekkomundip/platform.git
+  destinations:
+    - {name: dev, namespace: "lab-*"}
+    - {name: stg, namespace: "lab-*"}
+    - {name: prod, namespace: "lab-*"}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: networking.k8s.io, kind: NetworkPolicy}

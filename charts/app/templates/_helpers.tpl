@@ -1,4 +1,8 @@
-{{- define "app.basePath" -}}/{{ required "platform.name is required" .Values.platform.name }}{{- end -}}
+{{/* URL prefix of the app: "/<name>" for team projects, "" for the lab's own site served at "/" (platform.path). */}}
+{{- define "app.basePath" -}}
+{{- $path := .Values.platform.path | default (printf "/%s" (required "platform.name is required" .Values.platform.name)) -}}
+{{- trimSuffix "/" $path -}}
+{{- end -}}
 {{- define "app.image" -}}ghcr.io/{{ lower (required "platform.repo is required" .Values.platform.repo) }}:{{ required "image.tag is required" .Values.image.tag }}{{- end -}}
 {{- define "app.labels" -}}
 app.kubernetes.io/name: {{ .Values.platform.name }}
