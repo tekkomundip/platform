@@ -1,3 +1,3 @@
 # Image of tekkomundip/www running on prod. Change it only by PR (dev, then stg, then prod).
 image:
-  tag: ""
+  tag: "fc7c522a687fdab2589aa57f0c3de5d7a5d784fb"
