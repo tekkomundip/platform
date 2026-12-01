@@ -55,8 +55,8 @@
       "properties": {
         "tag": {
           "type": "string",
-          "pattern": "^[0-9a-f]{7,40}$",
-          "description": "git sha of an image built by CI"
+          "pattern": "^([0-9a-f]{7,40})?$",
+          "description": "git sha of an image built by CI; empty = not deployed to this environment yet"
         }
       }
     },

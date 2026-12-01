@@ -25,6 +25,10 @@ jobs:
           helm template t charts/app -f tests/values.yaml > /tmp/rendered.yaml
           curl -sL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           ./kubeconform -strict -summary /tmp/rendered.yaml
+      - name: An environment with no tag yet renders nothing
+        run: |
+          out=$(helm template t charts/app -f tests/values.yaml -f tests/values-undeployed.yaml)
+          [ -z "$(echo "$out" | grep -vE '^\s*$|^#|^---$')" ] || { echo "::error::rendered resources without a tag"; echo "$out"; exit 1; }
       - name: The chart must reject values a team is not allowed to set
         run: |
           set +e
