@@ -30,6 +30,8 @@ jobs:
           helm template t charts/app -f tests/values.yaml -f tests/values-root.yaml > /tmp/root.yaml
           ./kubeconform -strict -summary /tmp/root.yaml
           grep -A1 -- '- path: /$' /tmp/root.yaml | grep -q 'pathType: Prefix'
+          grep -q 'router.priority: "1"' /tmp/root.yaml
+          ! helm template t charts/app -f tests/values.yaml | grep -q router.priority
       - name: Lab sites render with their values
         run: |
           for d in sites/*/; do
