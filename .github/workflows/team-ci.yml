@@ -1,0 +1,147 @@
+# CI for every team repo (ADR 0020 in tekkomundip/iac). Team repos call it from a stub:
+#   jobs: {lab: {uses: tekkomundip/platform/.github/workflows/team-ci.yml@v1, permissions: {...}}}
+# Build once, deploy everywhere: every merge to main builds ghcr.io/<repo>:<sha> and points dev at it.
+# Any language: tests run in the Dockerfile stage named `test` (`docker build --target test`).
+name: team-ci
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      project: ${{ steps.m.outputs.project }}
+      year: ${{ steps.m.outputs.year }}
+      registered: ${{ steps.m.outputs.registered }}
+    steps:
+      - id: m
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Repo <year>-<name> is project <name>, served at /<name>/. Only registered projects deploy.
+        run: |
+          repo=${GITHUB_REPOSITORY#*/}
+          project=${repo#*-}
+          echo "project=$project" >> "$GITHUB_OUTPUT"
+          year=${repo%%-*}; [[ $year =~ ^[0-9]{4}$ ]] || year=0   # the template itself has no year
+          echo "year=$year" >> "$GITHUB_OUTPUT"
+          # API, not raw.githubusercontent.com: the raw CDN caches for minutes and onboarding happens seconds apart.
+          if gh api "repos/tekkomundip/platform/contents/projects/$project.yaml?ref=main" --silent 2>/dev/null; then
+            echo "registered=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "registered=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::$project is not in tekkomundip/platform/projects yet: tests run, nothing is deployed"
+          fi
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Is there a stage `test`?
+        id: t
+        run: |
+          if grep -qiE '^FROM .+ AS test([[:space:]]|$)' Dockerfile; then echo "found=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning file=Dockerfile::no stage named 'test': no tests ran. See tekkomundip/template-app"; fi
+      - name: Run the tests (docker build --target test)
+        if: steps.t.outputs.found == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: test
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  manifests:
+    # Render the team's deploy/ values with the platform chart, exactly as Argo CD will.
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: {repository: tekkomundip/platform, path: .platform}
+      - uses: azure/setup-helm@v5
+        with: {version: v4.3.2}
+      - name: Render every environment
+        env:
+          PROJECT: ${{ needs.meta.outputs.project }}
+          YEAR: ${{ needs.meta.outputs.year }}
+        run: |
+          for env in dev stg prod; do
+            tag=$(yq -r '.image.tag' deploy/$env.yaml)
+            [ -n "$tag" ] || tag=0000000   # not deployed yet
+            helm template "$PROJECT" .platform/charts/app \
+              -f deploy/values.yaml -f deploy/$env.yaml \
+              --set platform.name="$PROJECT" --set platform.year="$YEAR" --set platform.env=$env \
+              --set platform.repo=$GITHUB_REPOSITORY --set image.tag=$tag > /dev/null
+            echo "$env: ok"
+          done
+
+  gate:
+    # Promotion rules on every PR. Required check `gate` (commit status, set by the action).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - uses: tekkomundip/platform/.github/actions/gate@v1
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+
+  build:
+    needs: [meta, test, manifests]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name == 'push' && needs.meta.outputs.registered == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-dev:
+    # Continuous deployment to dev: commit the new tag on branch env/dev; Argo CD syncs it within a minute or two.
+    if: github.event_name == 'push' && needs.meta.outputs.registered == 'true'
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    environment:
+      name: dev
+      url: https://dev.labse.ce.undip.ac.id/${{ needs.meta.outputs.project }}/
+    permissions:
+      contents: write
+    concurrency: deploy-dev
+    steps:
+      - uses: actions/checkout@v7
+      # main is protected (PR + review). Dev is deployed from branch env/dev = this commit + the new tag.
+      - name: Point dev at this commit
+        run: |
+          yq -i '.image.tag = "${{ github.sha }}"' deploy/dev.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "chore(deploy): dev -> ${GITHUB_SHA::7}"
+          git push -f origin HEAD:refs/heads/env/dev
