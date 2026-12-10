@@ -32,11 +32,18 @@ To archive a project, move its file to `projects/archived/`. Argo CD removes the
 - stg, prod: branch `main`. `deploy/stg.yaml` and `deploy/prod.yaml` change only through promotion or rollback PRs.
 
 ## Onboarding a team
-1. The team creates its repo from the template `tekkomundip/2026-hello` (or GitHub Classroom with that template). Repo name: `<year>-<name>`.
-2. A lecturer or TA opens a PR here adding `projects/<name>.yaml`. CI validates it; every error says how to fix it. Merge.
+One pull request (ADR 0019, ADR 0020 in `tekkomundip/iac`):
+1. A lecturer or TA opens a PR here adding `projects/<name>.yaml` (copy `projects/hello.yaml`; `team` is the GitHub team
+   slug, for example `2026-<name>`). CI validates it; every error says how to fix it. Merge.
    `main` accepts changes only through a PR with a green `validate` check.
-3. Nothing else (ADR 0019 in `tekkomundip/iac`): Argo CD creates the namespace, an agent on each lab VM creates the
-   database and the `database` secret within a few minutes. The first push to `main` in the team repo goes live on dev.
+2. Within a minute, workflow `reconcile` (GitHub App `labse-lab`) creates the team `team` if missing, the repo
+   `tekkomundip/<year>-<name>` from `tekkomundip/template-app`, gives the team write access and adds the ruleset.
+   The lecturer or TA adds the students to the team: `https://github.com/orgs/tekkomundip/teams/<team>`.
+3. Argo CD creates the namespace; an agent on each lab VM creates the database and the `database` secret.
+   The first merge to `main` in the team repo goes live on dev. stg and prod stay 404 until the first promotion.
+
+`reconcile` also runs daily: a removed ruleset, an edited CI/CD stub or a student with admin rights is put back.
+Run it by hand from Actions (option `dry_run` shows what it would change).
 
 ## Team CI/CD (ADR 0020)
 Team repos hold three stubs (`ci.yml`, `promote.yml`, `rollback.yml`) that call the workflows here:

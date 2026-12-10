@@ -6,24 +6,22 @@ Rules (ADR 0014):
 - name: lowercase a-z0-9-, 3 to 30 chars, starts with a letter, no trailing or double hyphen
 - name is unique across active and archived projects and is not a reserved path of the landing page
 - file name is <name>.yaml
-- repo is tekkomundip/<year>-<name> and exists on GitHub
+- repo is tekkomundip/<year>-<name> (it does not have to exist: the reconciler creates it, ADR 0020)
+- team is a GitHub team slug (lowercase a-z0-9-); the reconciler creates it if it is missing
 
 Every error says how to fix it: the people who onboard teams read these messages, not the ADR.
 Tests: `python scripts/test_validate.py`.
 """
 import glob
-import json
 import os
 import re
 import sys
-import urllib.request
-from typing import Callable
 
 import yaml
 
 ORG = "tekkomundip"
-TEMPLATE = f"{ORG}/2026-hello"
 NAME_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+TEAM_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 REPO_RE = re.compile(rf"^{ORG}/(\d{{4}})-([a-z][a-z0-9-]*)$")
 # Top-level paths owned by the landing page (repo tekkomundip/www) or reserved for the platform.
 RESERVED = {"assets", "robots.txt", "env.js", "version.json", "index.html", "favicon.ico",
@@ -31,25 +29,7 @@ RESERVED = {"assets", "robots.txt", "env.js", "version.json", "index.html", "fav
 KEYS = {"name", "year", "repo", "team"}
 
 
-def github_repo_exists(repo: str) -> bool:
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}")
-    token = os.environ.get("GITHUB_TOKEN")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r).get("full_name", "").lower() == repo.lower()
-    except Exception:
-        return False
-
-
-def create_repo_url(year: int, name: str) -> str:
-    owner, tmpl = TEMPLATE.split("/")
-    return (f"https://github.com/new?template_owner={owner}&template_name={tmpl}"
-            f"&owner={ORG}&name={year}-{name}&visibility=public")
-
-
-def validate(files: list[str], repo_exists: Callable[[str], bool]) -> list[str]:
+def validate(files: list[str]) -> list[str]:
     errors: list[str] = []
     seen: dict[str, str] = {}
     for path in files:
@@ -67,7 +47,11 @@ def validate(files: list[str], repo_exists: Callable[[str], bool]) -> list[str]:
             continue
         if extra:
             errors.append(f"{path}: unknown keys {sorted(extra)}. Allowed: name, year, repo, team")
-        name, year, repo = str(p["name"]), p["year"], str(p["repo"])
+        name, year, repo, team = str(p["name"]), p["year"], str(p["repo"]), str(p["team"])
+        if not (2 <= len(team) <= 40 and TEAM_RE.match(team)):
+            errors.append(f"{path}: team '{team}' must be a GitHub team slug: a-z0-9 and single hyphens, for example "
+                          f"`team: {year if isinstance(year, int) else 2026}-{name}`. The lab creates the team if it "
+                          "does not exist; the lecturer or TA adds the students")
         name_ok = 3 <= len(name) <= 30 and bool(NAME_RE.match(name))
         if not name_ok:
             errors.append(f"{path}: name '{name}' must be 3-30 chars of a-z0-9 and single hyphens, "
@@ -94,15 +78,12 @@ def validate(files: list[str], repo_exists: Callable[[str], bool]) -> list[str]:
                 hint += (f". If the team's repo really is {repo}, set `name: {m.group(2)}` "
                          f"and name the file {m.group(2)}.yaml instead")
             errors.append(f"{path}: repo must be '{expected}' (got '{repo}'). {hint}")
-        elif "/archived/" not in path and name_ok and not repo_exists(repo):
-            errors.append(f"{path}: repo {repo} not found or not visible. The team creates it from the "
-                          f"template first, then this PR can pass: {create_repo_url(year, name)}")
     return errors
 
 
 def main() -> int:
     files = sorted(glob.glob("projects/*.yaml") + glob.glob("projects/archived/*.yaml"))
-    errors = validate(files, github_repo_exists)
+    errors = validate(files)
     for e in errors:
         print(f"::error::{e}")
     print(f"{len(files)} project file(s), {len(errors)} error(s)")

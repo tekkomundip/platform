@@ -1,0 +1,40 @@
+# Make GitHub match the registry (ADR 0020): team repo from template-app, team write access, ruleset, CI/CD stubs.
+# Runs after every registry change on main, daily to undo drift, and by hand (Actions > reconcile > Run workflow).
+# Auth: the lab GitHub App `labse-lab` (vars.LAB_APP_ID, secret LAB_APP_PRIVATE_KEY). Token lives 1 hour.
+name: reconcile
+on:
+  push:
+    branches: [main]
+    paths: ["projects/**", "scripts/reconcile.py", ".github/workflows/reconcile.yml"]
+  schedule:
+    - cron: "17 22 * * *"   # 05:17 WIB
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print what would change
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: reconcile
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install pyyaml
+      - uses: actions/create-github-app-token@v3
+        id: app
+        with:
+          app-id: ${{ vars.LAB_APP_ID }}
+          private-key: ${{ secrets.LAB_APP_PRIVATE_KEY }}
+          owner: tekkomundip
+      - name: Reconcile
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_ID: ${{ vars.LAB_APP_ID }}
+        run: python scripts/reconcile.py ${{ inputs.dry_run && '--dry-run' || '' }}
