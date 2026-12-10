@@ -33,7 +33,7 @@ To archive a project, move its file to `projects/archived/`. Argo CD removes the
 
 ## Onboarding a team
 1. The team creates its repo from the template `tekkomundip/2026-hello` (or GitHub Classroom with that template). Repo name: `<year>-<name>`.
-2. A lecturer or TA opens a PR here adding `projects/<name>.yaml`. CI validates it. Merge.
-3. The lab operator runs `ansible-playbook -i inventories/<env> playbooks/platform.yml` in `tekkomundip/iac` for dev, stg, prod.
-   It creates the namespace, the database and the `database` secret.
-4. Argo CD picks up the new file within a few minutes. The first push to `main` in the team repo goes live on dev.
+2. A lecturer or TA opens a PR here adding `projects/<name>.yaml`. CI validates it; every error says how to fix it. Merge.
+   `main` accepts changes only through a PR with a green `validate` check.
+3. Nothing else (ADR 0019 in `tekkomundip/iac`): Argo CD creates the namespace, an agent on each lab VM creates the
+   database and the `database` secret within a few minutes. The first push to `main` in the team repo goes live on dev.
