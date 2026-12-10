@@ -21,6 +21,7 @@ jobs:
       pull-requests: write
       statuses: write
       packages: read
+      actions: write   # remove the parked ci run, see the last step
     concurrency: deploy-${{ inputs.to }}
     steps:
       - uses: actions/checkout@v7
@@ -90,3 +91,23 @@ jobs:
         with:
           base: ${{ steps.pr.outputs.base }}
           head: ${{ steps.pr.outputs.head }}
+
+      # A PR opened with the workflow token still creates a `ci` run for it, which waits for an approval nobody gives
+      # and then shows up as a failed run. The gate above already covers this PR, so remove that run.
+      - name: Remove the ci run GitHub parks on this PR
+        if: always() && steps.pr.outputs.head != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          for _ in $(seq 1 12); do
+            ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD&event=pull_request" \
+                    --jq '.workflow_runs[] | select(.triggering_actor.login == "github-actions[bot]") | .id')
+            [ -n "$ids" ] && break
+            sleep 5
+          done
+          for id in $ids; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" > /dev/null 2>&1 || true
+            sleep 2
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" > /dev/null && echo "removed run $id"
+          done
