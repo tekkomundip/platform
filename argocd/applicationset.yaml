@@ -57,6 +57,15 @@ spec:
         automated:
           prune: true
           selfHeal: true
+        # The namespace exists before the lab agent writes the `database` secret; pods wait for the secret, so the
+        # order of the two no longer matters. Argo CD never deletes a namespace it created this way.
+        syncOptions:
+          - CreateNamespace=true
+        managedNamespaceMetadata:
+          labels:
+            labse.ce.undip.ac.id/project: "{{ .name }}"
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/enforce-version: latest
         retry:
           limit: 5
           backoff: {duration: 30s, factor: 2, maxDuration: 5m}
