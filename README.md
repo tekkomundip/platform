@@ -37,3 +37,11 @@ To archive a project, move its file to `projects/archived/`. Argo CD removes the
    `main` accepts changes only through a PR with a green `validate` check.
 3. Nothing else (ADR 0019 in `tekkomundip/iac`): Argo CD creates the namespace, an agent on each lab VM creates the
    database and the `database` secret within a few minutes. The first push to `main` in the team repo goes live on dev.
+
+## Team CI/CD (ADR 0020)
+Team repos hold three stubs (`ci.yml`, `promote.yml`, `rollback.yml`) that call the workflows here:
+- `.github/workflows/team-ci.yml`: tests (`docker build --target test`), manifests, image, gate on PRs, deploy to dev.
+- `.github/workflows/team-deploy.yml`: promotion and rollback PRs, with the gate.
+- `.github/actions/gate/`: the promotion rules, reported as commit status `gate`.
+
+Teams call `@v1`. A compatible fix moves tag `v1`; a breaking change ships as `v2` with a migration note.

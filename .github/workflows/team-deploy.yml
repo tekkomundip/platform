@@ -1,0 +1,92 @@
+# Promotion and rollback for every team repo (ADR 0014, ADR 0020). Team repos call it from two stubs:
+#   promote.yml  -> with: {kind: promote, to: <stg|prod>}
+#   rollback.yml -> with: {kind: rollback, to: <stg|prod>, sha: <optional full sha>}
+# Both open a pull request that changes only image.tag in deploy/<env>.yaml. Same image, no rebuild.
+# A teammate reviews and merges it; Argo CD deploys it. The gate runs here, because GitHub does not start
+# pull_request workflows for PRs created with the workflow token.
+name: team-deploy
+on:
+  workflow_call:
+    inputs:
+      kind: {type: string, required: true}
+      to: {type: string, required: true}
+      sha: {type: string, required: false, default: ""}
+permissions:
+  contents: read
+jobs:
+  pr:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+      packages: read
+    concurrency: deploy-${{ inputs.to }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - name: Versions
+        env:
+          KIND: ${{ inputs.kind }}
+          TO: ${{ inputs.to }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          case "$KIND/$TO" in promote/stg|promote/prod|rollback/stg|rollback/prod) ;;
+            *) echo "::error::kind must be promote or rollback, to must be stg or prod"; exit 1;; esac
+          cur=$(yq -r '.image.tag' deploy/$TO.yaml)
+          if [ "$KIND" = promote ]; then
+            from=$([ "$TO" = stg ] && echo dev || echo stg)
+            # dev lives on branch env/dev (written by CI); stg on main.
+            ref=$([ "$from" = dev ] && echo origin/env/dev || echo HEAD)
+            tag=$(git show "$ref:deploy/$from.yaml" | yq -r '.image.tag')
+            [ -n "$tag" ] || { echo "::error::$from has no image yet"; exit 1; }
+            title="Promote ${tag::7} to $TO"
+          else
+            tag=${SHA:-$(git log -p --format= -- deploy/$TO.yaml | grep -oE '^\+\s*tag: "?[0-9a-f]{40}' \
+                         | grep -oE '[0-9a-f]{40}' | grep -vx "$cur" | head -1)}
+            [ -n "$tag" ] || { echo "::error::no earlier version of $TO found"; exit 1; }
+            title="Roll back $TO to ${tag::7}"
+          fi
+          { echo "TAG=$tag"; echo "CUR=$cur"; echo "TITLE=$title"; } >> "$GITHUB_ENV"
+
+      - name: Open the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+          TO: ${{ inputs.to }}
+        run: |
+          set -euo pipefail
+          tag=$TAG
+          if [ "$tag" = "$CUR" ]; then echo "::notice::$TO already runs ${tag::7}"; exit 0; fi
+          branch="$KIND/$TO-${tag::7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          yq -i ".image.tag = \"$tag\"" deploy/$TO.yaml
+          git commit -qam "chore(deploy): $KIND ${tag::7} to $TO"
+          git push -qf origin "$branch"
+          git fetch -q origin main
+          echo "base=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          url=$(gh pr list --head "$branch" --json url --jq '.[0].url')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --base main --head "$branch" --title "$TITLE" --body "$(cat <<EOF
+          Requested by @$GITHUB_ACTOR in [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+
+          - Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$tag\`
+          - $TO now: \`${CUR:0:7}\` → after merge: \`${tag::7}\`
+          - Changes: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/${CUR:-$tag}...$tag
+
+          The **gate** check proves the image exists and that it is live and healthy one environment below
+          (or, for a rollback, that it ran in $TO before). Review, approve, merge: Argo CD deploys it.
+          EOF
+          )")
+          fi
+          echo "PR: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.pr.outputs.head != ''
+        uses: tekkomundip/platform/.github/actions/gate@v1
+        with:
+          base: ${{ steps.pr.outputs.base }}
+          head: ${{ steps.pr.outputs.head }}
