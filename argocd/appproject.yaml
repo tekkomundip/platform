@@ -16,8 +16,10 @@ spec:
     - {name: dev, namespace: "p*"}
     - {name: stg, namespace: "p*"}
     - {name: prod, namespace: "p*"}
-  # Namespaces, databases and secrets are created by the lab (Ansible), never by a team app.
-  clusterResourceWhitelist: []
+  # Argo CD creates the project namespace (CreateNamespace, labels set by the ApplicationSet). Nothing else
+  # cluster-scoped, and only p* names. Databases and the `database` secret come from the lab's projects agent.
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace, name: "p*"}
   namespaceResourceWhitelist:
     - {group: apps, kind: Deployment}
     - {group: "", kind: Service}
