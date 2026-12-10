@@ -57,6 +57,9 @@ spec:
         automated:
           prune: true
           selfHeal: true
+          # An empty image.tag renders nothing on purpose (not deployed to this env yet, or taken down). Without this,
+          # Argo CD refuses that sync ("auto-sync will wipe out all resources") and keeps the old, broken pods.
+          allowEmpty: true
         # The namespace exists before the lab agent writes the `database` secret; pods wait for the secret, so the
         # order of the two no longer matters. Argo CD never deletes a namespace it created this way.
         syncOptions:
