@@ -34,11 +34,11 @@ class GitHubError(Exception):
     pass
 
 
-def gh(method: str, path: str, body=None, ok404=False):
+def gh(method: str, path: str, body=None, ok404=False, accept="application/vnd.github+json"):
     req = urllib.request.Request(API + path, method=method,
                                  data=None if body is None else json.dumps(body).encode())
     req.add_header("Authorization", f"Bearer {os.environ['GH_TOKEN']}")
-    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("Accept", accept)
     req.add_header("X-GitHub-Api-Version", "2022-11-28")
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -126,7 +126,9 @@ class Reconciler:
             if self.dry:
                 return log  # nothing below can be inspected yet
 
-        perm = gh("GET", f"/orgs/{ORG}/teams/{team}/repos/{repo}", ok404=True)
+        # Without this media type GitHub answers 204 with no body, and the role is unknown.
+        perm = gh("GET", f"/orgs/{ORG}/teams/{team}/repos/{repo}", ok404=True,
+                  accept="application/vnd.github.repository+json")
         if self.dry and perm is None and log and log[0].startswith("would create team"):
             log.append(f"would give team {team} write access")
         elif perm is None or perm.get("role_name") not in ("write", "maintain"):
