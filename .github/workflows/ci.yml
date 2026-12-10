@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
       - run: pip install pyyaml
+      - name: Registry errors still point to the fix
+        run: python scripts/test_validate.py
       - name: Validate project registry
         env:
           GITHUB_TOKEN: ${{ github.token }}
